@@ -1,0 +1,23 @@
+# Snakemake Workflow Report
+
+## Overview
+This workflow performs quality control, mapping, and statistics generation
+for paired-end Illumina reads of E. coli K12.
+
+## Steps
+
+1. FastQC on R1 and R2 reads
+2. MultiQC summary report
+3. Bowtie2 genome indexing
+4. Bowtie2 read mapping
+5. SAM to sorted BAM conversion
+6. BAM indexing
+7. Flagstat statistics generation
+
+## Final Outputs
+
+- results/qc/multiqc_report.html
+- results/mapped/ecoli_k12.sorted.bam
+- results/mapped/ecoli_k12.sorted.bam.bai
+- results/stats/ecoli_k12.flagstat.txt
+

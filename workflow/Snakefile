@@ -1,1 +1,106 @@
-c
+configfile: "config/config.yaml"
+SAMPLES = config["samples"]
+FASTQ_DIR = config["fastq_dir"]
+REF_FA = config["reference_fasta"]
+IDX_PREFIX = config["bowtie2_index_prefix"]
+
+rule all:
+    input:
+        expand("results/qc/fastqc/{sample}_{read}_fastqc.html",sample=SAMPLES, read=["R1","R2"]),
+        "results/qc/multiqc_report.html",
+        expand("results/mapped/{sample}.sorted.bam", sample=SAMPLES),
+        expand("results/mapped/{sample}.sorted.bam.bai", sample=SAMPLES),
+        expand("results/stats/{sample}.flagstat.txt", sample=SAMPLES)
+# --------------------------
+# Task 1: Quality Control
+# --------------------------
+
+rule fastqc:
+    input:
+        fq = f"{FASTQ_DIR}" + "/{sample}_{read}.fastq.gz"
+    output:
+        html = "results/qc/fastqc/{sample}_{read}_fastqc.html",
+        zip  = "results/qc/fastqc/{sample}_{read}_fastqc.zip"
+    shell:
+        """
+        mkdir -p results/qc/fastqc
+        fastqc -o results/qc/fastqc {input.fq}
+        """
+# Aggregate all FastQC outputs into one MultiQC report
+ 
+rule multiqc:
+    input:
+        expand("results/qc/fastqc/{sample}_{read}_fastqc.zip", 
+        sample=SAMPLES, read=["R1","R2"])
+    output:
+        "results/qc/multiqc_report.html"
+    shell:
+        """
+        mkdir -p results/qc
+        multiqc results/qc/fastqc -o results/qc
+        """
+
+# --------------------------
+# Task 2: Read Mapping
+# --------------------------
+ # Index the reference genome using Bowtie2 -> .bt2 files
+
+rule bowtie2_index:
+    input:
+        REF_FA
+    output:
+        expand(IDX_PREFIX + ".{ext}.bt2",
+        ext=["1","2","3","4","rev.1","rev.2"])
+    shell:
+        """
+        bowtie2-build {input} {IDX_PREFIX}
+        """
+# Map paired-end reads to the reference using Bowtie2 -> SAM.
+
+rule bowtie2_map:
+    input:
+        idx = IDX_PREFIX + ".1.bt2",
+        r1  = f"{FASTQ_DIR}" + "/{sample}_R1.fastq.gz",
+        r2  = f"{FASTQ_DIR}" + "/{sample}_R2.fastq.gz"
+    output:
+        sam = "results/mapped/{sample}.sam"
+    threads: 4
+    shell:
+        """
+        mkdir -p results/mapped
+        bowtie2 -x {IDX_PREFIX} -1 {input.r1} -2 {input.r2} -S {output.sam} -p {threads}
+        """
+# Convert SAM to BAM and sort.
+
+rule sort_bam:
+    input:
+        sam = "results/mapped/{sample}.sam"
+    output:
+        bam = "results/mapped/{sample}.sorted.bam"
+    threads: 2
+    shell:
+        """
+        samtools view -bS {input.sam} | samtools sort -@ {threads} -o {output.bam}
+        """
+# Index the sorted BAM file -> .bai
+rule index_bam:   
+    input:
+        bam="results/mapped/{sample}.sorted.bam"
+    output:
+        bai="results/mapped/{sample}.sorted.bam.bai"
+    shell:
+        """
+        samtools index {input.bam}
+        """
+# Generate mapping statistics.
+
+rule flagstat:
+    input:
+        bam = "results/mapped/{sample}.sorted.bam"
+    output:
+        txt = "results/stats/{sample}.flagstat.txt"
+    shell:
+        """
+        mkdir -p results/stats
+        samtools flagstat {input.bam} > {output.txt}
+        """

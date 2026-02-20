@@ -1,0 +1,10 @@
+samples:
+  - ecoli_k12
+
+fastq_dir: "data/fastq"
+reference_fasta: "data/reference/ecoli_K12.fa"
+
+# Bowtie2 index prefix (bowtie2-build to create .bt2 files using this prefix)
+bowtie2_index_prefix: "data/reference/ecoli_k12"
+
+
